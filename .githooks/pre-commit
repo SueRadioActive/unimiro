@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Blocks commits that contain secrets (gitleaks), private e-mail addresses or private IPs.
+# Enable once per clone: git config core.hooksPath .githooks
+# Mark an intentional exception by adding "privacy-ok" to the line.
+set -u
+fail=0
+
+# 1. Secrets (needs gitleaks; skipped with a warning if not installed)
+if command -v gitleaks >/dev/null 2>&1; then
+    # newer versions: "gitleaks git --pre-commit --staged"; older ones: "gitleaks protect --staged"
+    if gitleaks git --help >/dev/null 2>&1; then
+        gitleaks git --pre-commit --staged --redact --no-banner || fail=1
+    else
+        gitleaks protect --staged --redact --no-banner || fail=1
+    fi
+else
+    echo "warning: gitleaks not installed, secret scan skipped" >&2
+fi
+
+# 2. Private e-mails and IPs in added lines
+added=$(git diff --cached -U0 --no-color --diff-filter=ACM | grep -E '^\+[^+]' | grep -v 'privacy-ok')
+
+email_re='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+ip_re='\b(192\.168\.[0-9]{1,3}\.[0-9]{1,3}|10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3})\b'
+
+# allowed: GitHub noreply, example domains, placeholder IPs (192.168.1.x, 10.0.0.x)
+emails=$(grep -oE "$email_re" <<<"$added" | grep -viE '@users\.noreply\.github\.com|noreply@anthropic\.com|@example\.(com|org|net)$')
+ips=$(grep -oE "$ip_re" <<<"$added" | grep -vE '^(192\.168\.1\.|10\.0\.0\.)')
+
+if [ -n "$emails" ]; then
+    echo "Blocked: e-mail address in staged changes:" >&2; sort -u <<<"$emails" | sed 's/^/  /' >&2; fail=1
+fi
+if [ -n "$ips" ]; then
+    echo "Blocked: private IP in staged changes:" >&2; sort -u <<<"$ips" | sed 's/^/  /' >&2; fail=1
+fi
+
+[ "$fail" -eq 0 ] || { echo "Commit aborted. Fix it, or add 'privacy-ok' to an intentional line." >&2; exit 1; }

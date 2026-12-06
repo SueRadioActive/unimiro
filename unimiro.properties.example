@@ -1,0 +1,20 @@
+# Copy to unimiro.properties (next to the program) or ~/.config/unimiro/unimiro.properties.
+# unimiro.properties is git-ignored. All keys are optional; the values below are the defaults.
+# A different file can be chosen with: --config <file>
+
+# Printer IP. Empty = find the printer via UDP broadcast. A command line IP overrides this.
+printer.ip=
+
+# Discovery (UDP "M99999")
+discovery.target=255.255.255.255
+discovery.port=3000
+discovery.timeout-ms=3000
+
+# SDCP WebSocket
+sdcp.port=3030
+sdcp.refresh-seconds=5
+sdcp.connect-timeout-seconds=5
+sdcp.reconnect-delay-seconds=5
+
+# Clear the terminal before every update (only if run in a terminal)
+display.clear-screen=true
