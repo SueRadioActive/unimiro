@@ -1,5 +1,6 @@
 package dev.unimiro
 
+import dev.unimiro.camera.Camera
 import dev.unimiro.printer.PrinterAttributes
 import dev.unimiro.printer.PrinterStatus
 import dev.unimiro.printer.SdcpClient
@@ -9,20 +10,26 @@ import java.nio.file.Path
 import java.util.logging.Logger
 import kotlin.system.exitProcess
 
+private val log = Logger.getLogger("unimiro")
+
 /**
  * Unimiro: shows live status of a Uniformation (Chitu SDCP) printer on the local network.
  *
- * Usage: unimiro [--config <file>] [printer-ip]
+ * Usage: unimiro [--config <file>] [--camera | --camera-stats[=seconds]] [printer-ip]
  * Without an IP (argument or config) the printer is found via UDP broadcast.
  */
-private val log = Logger.getLogger("unimiro")
-
 fun main(args: Array<String>) {
     // One line per log record: "22:41:07 INFO unimiro: message".
     System.setProperty("java.util.logging.SimpleFormatter.format", "%1\$tH:%1\$tM:%1\$tS %4\$s %3\$s: %5\$s%6\$s%n")
     val configIndex = args.indexOf("--config")
     val configPath = args.getOrNull(configIndex + 1)?.takeIf { configIndex >= 0 }?.let(Path::of)
-    val positional = args.filterIndexed { i, _ -> configIndex < 0 || (i != configIndex && i != configIndex + 1) }
+    val camera = "--camera" in args
+    val stats = args.firstOrNull { it.startsWith("--camera-stats") }?.let { it.substringAfter("=", "30").toIntOrNull() ?: 30 }
+    val positional =
+        args.filterIndexed { i, a ->
+            !a.startsWith("--camera") &&
+                (configIndex < 0 || (i != configIndex && i != configIndex + 1))
+        }
     val config =
         runCatching { Config.load(configPath) }.getOrElse {
             log.severe("Config error: ${it.message}")
@@ -37,6 +44,15 @@ fun main(args: Array<String>) {
             exitProcess(1)
         }
     log.info("Printer: ${printer.name} @ ${printer.ip} (${printer.mainboardId})")
+
+    if (stats != null || camera) {
+        exitProcess(
+            runCatching { Camera.run(printer, config, stats) }.getOrElse {
+                log.severe("Camera error: ${it.message}")
+                1
+            },
+        )
+    }
 
     val clear = config.clearScreen && System.console() != null
     var attributes: PrinterAttributes? = null
