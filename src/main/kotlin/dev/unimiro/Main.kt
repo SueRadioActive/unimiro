@@ -2,10 +2,13 @@ package dev.unimiro
 
 import dev.unimiro.camera.Camera
 import dev.unimiro.printer.PrinterAttributes
+import dev.unimiro.printer.PrinterState
 import dev.unimiro.printer.PrinterStatus
 import dev.unimiro.printer.SdcpClient
 import dev.unimiro.printer.StatusFormat
 import dev.unimiro.printer.resolvePrinter
+import dev.unimiro.ui.Tray
+import dev.unimiro.ui.TrayIconImage
 import java.nio.file.Path
 import java.util.logging.Logger
 import kotlin.system.exitProcess
@@ -15,19 +18,33 @@ private val log = Logger.getLogger("unimiro")
 /**
  * Unimiro: shows live status of a Uniformation (Chitu SDCP) printer on the local network.
  *
- * Usage: unimiro [--config <file>] [--camera | --camera-stats[=seconds]] [printer-ip]
+ * Usage: unimiro [--config <file>] [--tray | --icon-png <file> | --camera | --camera-stats[=seconds]] [printer-ip]
  * Without an IP (argument or config) the printer is found via UDP broadcast.
  */
 fun main(args: Array<String>) {
     // One line per log record: "22:41:07 INFO unimiro: message".
     System.setProperty("java.util.logging.SimpleFormatter.format", "%1\$tH:%1\$tM:%1\$tS %4\$s %3\$s: %5\$s%6\$s%n")
+    val iconIndex = args.indexOf("--icon-png")
+    if (iconIndex >= 0) {
+        // Used by install-linux.sh to create the launcher icon from the tray icon drawing.
+        val target =
+            args.getOrNull(iconIndex + 1) ?: run {
+                log.severe("Usage: --icon-png <file>")
+                exitProcess(2)
+            }
+        System.setProperty("java.awt.headless", "true")
+        javax.imageio.ImageIO.write(TrayIconImage.render(PrinterState(connected = true), 256), "png", java.io.File(target))
+        return
+    }
     val configIndex = args.indexOf("--config")
     val configPath = args.getOrNull(configIndex + 1)?.takeIf { configIndex >= 0 }?.let(Path::of)
     val camera = "--camera" in args
+    val tray = "--tray" in args
     val stats = args.firstOrNull { it.startsWith("--camera-stats") }?.let { it.substringAfter("=", "30").toIntOrNull() ?: 30 }
     val positional =
         args.filterIndexed { i, a ->
             !a.startsWith("--camera") &&
+                a != "--tray" &&
                 (configIndex < 0 || (i != configIndex && i != configIndex + 1))
         }
     val config =
@@ -37,6 +54,17 @@ fun main(args: Array<String>) {
         }
 
     val ip = positional.firstOrNull() ?: config.printerIp
+    if (tray) {
+        if (!SingleInstance.acquire("tray")) {
+            log.info("Unimiro is already running in the tray.")
+            exitProcess(0)
+        }
+        if (!Tray.start(config, ip)) {
+            log.severe("No system tray available (headless or unsupported desktop).")
+            exitProcess(1)
+        }
+        return // the AWT event thread keeps the process alive
+    }
     if (ip == null) log.info("Searching for printers (UDP broadcast)...")
     val printer =
         resolvePrinter(config, ip) ?: run {

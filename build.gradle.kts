@@ -13,6 +13,9 @@ repositories {
 
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    implementation("com.github.hypfvieh:dbus-java-core:5.1.0")
+    implementation("com.github.hypfvieh:dbus-java-transport-native-unixsocket:5.1.0")
+    runtimeOnly("org.slf4j:slf4j-nop:2.0.13")
     testImplementation(kotlin("test"))
 }
 
