@@ -6,6 +6,29 @@ over the SDCP WebSocket and logged to the console or shown in a tray widget
 (print percent in the icon, details window with progress and a live camera
 view). The camera stream can also be opened in a video player.
 
+## Disclaimer: use at your own risk
+
+Unimiro is an independent hobby project. It is **not affiliated with, endorsed by or supported by** UniFormation,
+Chitu or any other printer maker; product and company names are used only to say which devices it works with and
+belong to their owners. It was built from the public SDCP protocol description and from observing the behavior of
+one GK3 Pro (firmware V1.5.1) on the author's own network. Other printers and firmware versions may behave
+differently.
+
+The software is provided "as is", without warranty of any kind (see [LICENSE](LICENSE)). You use it at your own
+risk, and you are responsible for using it only with devices you own or are allowed to access. In particular:
+
+- **Camera slots:** the printer has only two camera streams, and a stream that is not ended properly can block them
+  until the printer is restarted, which is not possible during a print. Unimiro takes precautions (see
+  [Camera](#camera)), but it cannot rule this out, for example after a crash or `kill -9`.
+- **Running prints:** Unimiro only reads status and starts or stops the camera stream. It never starts, pauses or
+  stops a print, but extra network traffic and a started camera could in theory affect a printer that is busy.
+  Do not rely on it for monitoring a print unattended; it is no replacement for a smoke detector or for watching
+  resin printing.
+- **Network:** the printer is found with a UDP broadcast, and the printer protocol is unencrypted and
+  unauthenticated. Use it only in a network you trust.
+
+The author is not liable for damage to printers, prints, data or anything else.
+
 ## Requirements
 
 - JDK 17 or newer.
@@ -321,3 +344,10 @@ sequenceDiagram
     C->>P: SDCP Cmd 386 {"Enable": 0}
     C->>G: release (records the stop time for the cooldown)
 ```
+
+## Third-party software
+
+Unimiro is MIT licensed. It uses [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) and the
+Kotlin standard library (Apache License 2.0), [dbus-java](https://github.com/hypfvieh/dbus-java) (MIT) and
+[SLF4J](https://www.slf4j.org/) (MIT), and the Gradle wrapper (Apache License 2.0). Video players such as mpv, ffplay
+and vlc are started as separate programs and are not part of this project.
