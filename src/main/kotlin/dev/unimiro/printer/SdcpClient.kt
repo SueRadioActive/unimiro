@@ -1,5 +1,6 @@
-package dev.unimiro
+package dev.unimiro.printer
 
+import dev.unimiro.Config
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -10,6 +11,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.WebSocket
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.CountDownLatch
 
@@ -20,9 +22,40 @@ import java.util.concurrent.CountDownLatch
 class SdcpClient(
     private val printer: Printer,
     private val config: Config,
+    /** Requests sent right after the connection opens (in addition to attributes and status). */
+    private val startup: List<Pair<Int, JsonElement>> = emptyList(),
     private val onStatus: (JsonObject) -> Unit,
 ) {
     private val http = HttpClient.newHttpClient()
+
+    @Volatile private var socket: WebSocket? = null
+
+    /**
+     * java.net.http.WebSocket rejects a send while the previous one is still pending, so every send goes
+     * through this chain (the status timer, the UI's refresh and the camera command can overlap).
+     */
+    private var pendingSend: CompletableFuture<*> = CompletableFuture.completedFuture(null)
+
+    @Synchronized
+    private fun sendText(
+        ws: WebSocket,
+        text: String,
+    ) {
+        pendingSend = pendingSend.handle { _, _ -> null }.thenCompose { ws.sendText(text, true) }
+    }
+
+    /** Sends a request on the open connection (no-op if not connected). */
+    fun send(
+        cmd: Int,
+        data: JsonElement = JsonObject(emptyMap()),
+    ) {
+        socket?.let { sendText(it, request(cmd, data)) }
+    }
+
+    /** Closes the connection; [runOnce] returns. */
+    fun close() {
+        socket?.abort()
+    }
 
     /** Blocks until the connection is closed. */
     fun runOnce() {
@@ -33,9 +66,10 @@ class SdcpClient(
                 .connectTimeout(java.time.Duration.ofSeconds(config.connectTimeoutSeconds))
                 .buildAsync(URI("ws://${printer.ip}:${config.sdcpPort}/websocket"), Listener(closed))
                 .join()
+        socket = ws
         try {
             while (!closed.await(config.refreshSeconds, java.util.concurrent.TimeUnit.SECONDS)) {
-                ws.sendText(request(CMD_STATUS), true)
+                sendText(ws, request(CMD_STATUS))
             }
         } finally {
             ws.abort()
@@ -48,8 +82,9 @@ class SdcpClient(
         private val buffer = StringBuilder()
 
         override fun onOpen(webSocket: WebSocket) {
-            webSocket.sendText(request(CMD_ATTRIBUTES), true)
-            webSocket.sendText(request(CMD_STATUS), true)
+            sendText(webSocket, request(CMD_ATTRIBUTES))
+            sendText(webSocket, request(CMD_STATUS))
+            startup.forEach { (cmd, data) -> sendText(webSocket, request(cmd, data)) }
             webSocket.request(1)
         }
 
@@ -110,5 +145,6 @@ class SdcpClient(
     companion object {
         const val CMD_STATUS = 0
         const val CMD_ATTRIBUTES = 1
+        const val CMD_VIDEO_STREAM = 386
     }
 }

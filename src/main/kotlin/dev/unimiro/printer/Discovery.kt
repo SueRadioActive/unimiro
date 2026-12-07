@@ -1,5 +1,6 @@
-package dev.unimiro
+package dev.unimiro.printer
 
+import dev.unimiro.Config
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
