@@ -12,9 +12,20 @@ discovery.timeout-ms=3000
 
 # SDCP WebSocket
 sdcp.port=3030
-sdcp.refresh-seconds=5
+sdcp.refresh-seconds=10
 sdcp.connect-timeout-seconds=5
-sdcp.reconnect-delay-seconds=5
+sdcp.reconnect-delay-seconds=10
 
 # Clear the terminal before every update (only if run in a terminal)
 display.clear-screen=true
+
+# Camera (run with --camera). The printer has 2 stream slots and often frees them only
+# after a restart, so Unimiro checks the slots, allows one session at a time and waits
+# between sessions (see README, "Camera").
+#
+# auto | mpv | ffplay | vlc | none
+camera.player=auto
+# relay = Unimiro receives and repairs the stream (recommended) | direct = player opens the RTSP URL
+camera.mode=relay
+# Minimum pause between two camera sessions in seconds (0 = off)
+camera.cooldown-seconds=60

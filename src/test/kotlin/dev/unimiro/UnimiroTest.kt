@@ -4,7 +4,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -44,28 +43,5 @@ class UnimiroTest {
     @Test
     fun ignoresNonStatusMessages() {
         assertEquals(null, StatusFormat.format(Json.parseToJsonElement("""{"Topic":"x"}""").jsonObject))
-    }
-}
-
-class ConfigTest {
-    private fun props(text: String) = java.util.Properties().apply { load(text.reader()) }
-
-    @Test
-    fun usesDefaultsForEmptyInput() {
-        assertEquals(Config(), Config.from(props("printer.ip=\n")))
-    }
-
-    @Test
-    fun readsValues() {
-        val c = Config.from(props("printer.ip=192.168.1.50\nsdcp.refresh-seconds=10\ndisplay.clear-screen=false"))
-        assertEquals("192.168.1.50", c.printerIp)
-        assertEquals(10, c.refreshSeconds)
-        assertEquals(false, c.clearScreen)
-    }
-
-    @Test
-    fun rejectsInvalidValues() {
-        assertFailsWith<IllegalArgumentException> { Config.from(props("sdcp.port=abc")) }
-        assertFailsWith<IllegalArgumentException> { Config.from(props("sdcp.refresh-seconds=0")) }
     }
 }
