@@ -1,9 +1,10 @@
 package dev.unimiro
 
+import dev.unimiro.printer.PrinterAttributes
+import dev.unimiro.printer.PrinterStatus
 import dev.unimiro.printer.SdcpClient
 import dev.unimiro.printer.StatusFormat
 import dev.unimiro.printer.resolvePrinter
-import kotlinx.serialization.json.JsonObject
 import java.nio.file.Path
 import java.util.logging.Logger
 import kotlin.system.exitProcess
@@ -38,12 +39,13 @@ fun main(args: Array<String>) {
     log.info("Printer: ${printer.name} @ ${printer.ip} (${printer.mainboardId})")
 
     val clear = config.clearScreen && System.console() != null
-    var attributes: JsonObject? = null
+    var attributes: PrinterAttributes? = null
     while (true) {
         runCatching {
             SdcpClient(printer, config) { msg ->
-                StatusFormat.attributes(msg)?.let { attributes = it }
-                StatusFormat.format(msg, attributes)?.let { text ->
+                PrinterAttributes.from(msg)?.let { attributes = it }
+                PrinterStatus.from(msg)?.let { status ->
+                    val text = StatusFormat.format(status, attributes)
                     if (clear) print("\u001b[H\u001b[2J")
                     log.info("Printer: ${printer.name} @ ${printer.ip}\n")
                     log.info(text)

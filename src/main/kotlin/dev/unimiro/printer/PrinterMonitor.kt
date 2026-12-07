@@ -1,8 +1,6 @@
 package dev.unimiro.printer
 
 import dev.unimiro.Config
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import java.net.InetSocketAddress
 import java.net.Socket
 import kotlin.concurrent.thread
@@ -98,39 +96,35 @@ class PrinterMonitor(
             return
         }
         val header = "Printer: ${printer.name} @ ${printer.ip}\n\n"
-        var attributes: JsonObject? = null
+        var attributes: PrinterAttributes? = null
         var state = PrinterState(summary = "Connecting to ${printer.ip}...", details = header)
         onState(state)
         val c =
             SdcpClient(printer, config) { msg ->
-                val newAttributes = StatusFormat.attributes(msg)
+                // Called one message at a time by the WebSocket listener, so no locking is needed here.
+                val newAttributes = PrinterAttributes.from(msg)
+                val status = PrinterStatus.from(msg)
                 if (newAttributes != null) {
                     attributes = newAttributes
                     state = state.copy(deviceInfo = StatusFormat.formatAttributes(newAttributes))
-                    if (!StatusFormat.isStatus(msg)) onState(state)
+                    if (status == null) onState(state)
                 }
-                val text = StatusFormat.format(msg, attributes)
-                if (StatusFormat.isStatus(msg) && text != null) {
-                    val percent = StatusFormat.percent(msg)
-                    val machine = StatusFormat.machineStatus(msg) ?: "Connected"
-                    val progress = StatusFormat.progress(msg)
+                if (status != null) {
+                    val percent = status.percent
+                    val progress = status.progress
                     val thumb =
-                        StatusFormat.thumbnail(msg)?.let { absoluteUrl(printer.ip, it) }
+                        status.print?.thumbnail?.let { absoluteUrl(printer.ip, it) }
                             ?: state.thumbnailUrl.takeIf { progress != null && state.progress?.filename == progress.filename }
-                    val model =
-                        attributes?.let { a ->
-                            listOf("BrandName", "MachineName").mapNotNull { (a[it] as? JsonPrimitive)?.content }.joinToString(" ")
-                        }
                     state =
                         state.copy(
                             connected = true,
                             percent = percent,
                             printerName = printer.name.ifEmpty { "Printer" },
-                            subtitle = listOfNotNull(model?.ifEmpty { null }, printer.ip).joinToString(" · "),
+                            subtitle = listOfNotNull(attributes?.model, printer.ip).joinToString(" · "),
                             progress = progress,
                             thumbnailUrl = thumb,
-                            summary = machine + (percent?.let { " $it%" } ?: ""),
-                            details = header + text,
+                            summary = (StatusFormat.machine(status) ?: "Connected") + (percent?.let { " $it%" } ?: ""),
+                            details = header + StatusFormat.format(status, attributes),
                         )
                     onState(state)
                 }
